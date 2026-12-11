@@ -77,8 +77,8 @@ val valkyrieCommonMainOutput = layout.buildDirectory.dir("generated/sources/valk
 
 valkyrie {
     packageName = lucidePackage
-    // The Lucide checkout is the source of truth and remains outside src/commonMain.
-    resourceDirectoryName = "../../lucide/icons"
+    // prepareLucideIcons copies the Lucide checkout here and renames the one case-insensitive collision.
+    resourceDirectoryName = "../../.lucide-icons"
     outputDirectory = layout.buildDirectory.dir("generated/sources/valkyrie")
 
     imageVector {
@@ -103,7 +103,7 @@ val generateLucideMetadata = tasks.register("generateLucideMetadata") {
     group = "generation"
     description = "Generate Lucide metadata and the all-icons accessor"
 
-    val assetsDir = file("lucide/icons")
+    val assetsDir = layout.projectDirectory.dir(".lucide-icons")
 
     inputs.dir(assetsDir)
     outputs.file(

@@ -42,6 +42,33 @@ jobs:
           tag="$(git -C lucide describe --tags --exact-match)"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare icon names
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          source = Path("lucide/icons")
+          target = Path(".lucide-icons")
+          target.mkdir(parents=True, exist_ok=True)
+          camel = re.compile(r"(?<!^)(?=[A-Z])|(?<=\D)(?=\d)|(?<=\d)(?=\D)")
+          invalid = re.compile(r"[^a-zA-Z0-9\-_ ]")
+          def kotlin_name(name):
+              name = name.lstrip("-_").removeprefix("ic_").removeprefix("ic-")
+              name = invalid.sub("_", name)
+              name = "".join(part[:1].upper() + part[1:] for part in camel.split(name))
+              return "".join(part[:1].upper() + part[1:] for part in re.split(r"[_\- ]", name) if part)
+          used = set()
+          for svg in sorted(source.glob("*.svg")):
+              stem = svg.stem
+              if kotlin_name(stem).lower() in used:
+                  stem += "-icons"
+              used.add(kotlin_name(stem).lower())
+              (target / f"{stem}.svg").write_bytes(svg.read_bytes())
+              meta = source / f"{svg.stem}.json"
+              if meta.is_file():
+                  (target / f"{stem}.json").write_bytes(meta.read_bytes())
+          PY
+
       - name: Publish Maven packages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
