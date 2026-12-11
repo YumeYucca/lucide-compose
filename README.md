@@ -6,8 +6,8 @@ macOS targets.
 
 ## Install
 
-The package is published to GitHub Packages with the fixed snapshot version
-`1.0.0-SNAPSHOT`.
+The package is published to GitHub Packages. Its version is the Lucide release
+checked out in the `lucide` submodule, so `1.90.0` is Lucide 1.90.0.
 
 ```kotlin
 repositories {
@@ -21,7 +21,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.YumeYucca:lucide-compose:1.0.0-SNAPSHOT")
+    implementation("io.github.YumeYucca:lucide-compose:1.90.0")
 }
 ```
 

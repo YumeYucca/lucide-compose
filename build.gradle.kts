@@ -15,7 +15,20 @@ plugins {
 }
 
 group = "io.github.YumeYucca"
-version = "1.0.0-SNAPSHOT"
+
+fun lucideUpstreamVersion(): String {
+    val process =
+        ProcessBuilder("git", "-C", "lucide", "describe", "--tags", "--exact-match")
+            .redirectErrorStream(true)
+            .start()
+    val described = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    check(process.waitFor() == 0 && described.isNotEmpty()) {
+        "lucide submodule is not checked out at a release tag: $described"
+    }
+    return described.removePrefix("v")
+}
+
+version = providers.gradleProperty("lucide.version").orNull?.removePrefix("v") ?: lucideUpstreamVersion()
 
 kotlin {
     android {

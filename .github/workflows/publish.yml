@@ -2,8 +2,6 @@ name: Publish to GitHub Packages
 
 on:
   push:
-    branches:
-      - Moe
     tags:
       - "*"
   workflow_dispatch:
@@ -13,7 +11,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: github-packages-snapshot-publication
+  group: github-packages-publication
   cancel-in-progress: false
 
 jobs:
@@ -37,6 +35,13 @@ jobs:
       - name: Make Gradle Wrapper executable
         run: chmod +x gradlew
 
+      - name: Resolve the Lucide release
+        id: lucide
+        run: |
+          git -C lucide fetch --tags origin
+          tag="$(git -C lucide describe --tags --exact-match)"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
       - name: Publish Maven packages
         env:
           GITHUB_ACTOR: ${{ github.actor }}
@@ -44,4 +49,5 @@ jobs:
         run: |
           ./gradlew \
             publishAllPublicationsToGitHubPackagesRepository \
-            --no-daemon
+            --no-daemon \
+            -Plucide.version="${{ steps.lucide.outputs.version }}"
