@@ -58,15 +58,29 @@ jobs:
               name = "".join(part[:1].upper() + part[1:] for part in camel.split(name))
               return "".join(part[:1].upper() + part[1:] for part in re.split(r"[_\- ]", name) if part)
           used = set()
+          renamed = {}
+          planned = []
           for svg in sorted(source.glob("*.svg")):
               stem = svg.stem
               if kotlin_name(stem).lower() in used:
+                  renamed[stem] = stem + "-icons"
                   stem += "-icons"
               used.add(kotlin_name(stem).lower())
+              planned.append((svg, stem))
+          for svg, stem in planned:
               (target / f"{stem}.svg").write_bytes(svg.read_bytes())
               meta = source / f"{svg.stem}.json"
               if meta.is_file():
-                  (target / f"{stem}.json").write_bytes(meta.read_bytes())
+                  text = meta.read_text(encoding="utf-8")
+                  for old, new in renamed.items():
+                      text = text.replace(f"$extends:{old}", f"$extends:{new}")
+                  (target / f"{stem}.json").write_text(text, encoding="utf-8")
+          groups = Path("lucide/groups")
+          if groups.is_dir():
+              copied = target.parent / "groups"
+              copied.mkdir(parents=True, exist_ok=True)
+              for group in groups.glob("*.json"):
+                  (copied / group.name).write_bytes(group.read_bytes())
           PY
 
       - name: Publish Maven packages

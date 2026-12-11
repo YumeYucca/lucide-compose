@@ -30,33 +30,19 @@ object LucideMetadataGenerator {
 
         val entries = mutableListOf<String>()
         val iconNames = mutableListOf<String>()
+        val resolved = resolveMetadata(assetsDir)
 
-        assetsDir.walkTopDown()
-            .filter { it.isFile && it.extension == "json" }
-            .sortedBy { it.relativeTo(assetsDir).path }
-            .forEach { jsonFile ->
-                val iconName = jsonFile.nameWithoutExtension
-                val kotlinName = iconNameToKotlinName(iconName)
-
-                val jsonText = jsonFile.readText()
-                val json = JSONObject(jsonText)
-
-                val tags = json.optJSONArray("tags")?.toStringList() ?: emptyList()
-                val categories = json.optJSONArray("categories")?.toStringList() ?: emptyList()
-
-                fun List<String>.toCodeList(): String =
-                    joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
-
-                val entry = buildString {
-                    append(
-                        """
-                        IconMetadata(name = "$kotlinName", tags = listOf(${tags.toCodeList()}), categories = listOf(${categories.toCodeList()}))
-                        """.trimIndent()
-                    )
-                }
-
-                entries += entry
+        resolved.toSortedMap().forEach { (iconName, metadata) ->
+            val kotlinName = iconNameToKotlinName(iconName)
+            val entry = buildString {
+                append(
+                    """
+                    IconMetadata(name = "$kotlinName", tags = listOf(${metadata.tags.toCodeList()}), categories = listOf(${metadata.categories.toCodeList()}))
+                    """.trimIndent()
+                )
             }
+            entries += entry
+        }
 
         assetsDir.walkTopDown()
             .filter { it.isFile && it.extension == "svg" }
@@ -140,4 +126,96 @@ object LucideMetadataGenerator {
 
     private fun JSONArray.toStringList(): List<String> =
         (0 until length()).map { getString(it) }
+
+    private fun List<String>.toCodeList(): String = joinToString(", ") { "\"${kotlinLiteral(it)}\"" }
+
+    private fun kotlinLiteral(value: String): String =
+        buildString(value.length) {
+            value.forEach { char ->
+                when (char) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '$' -> append("\\$")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    else -> append(char)
+                }
+            }
+        }
+
+    private data class ResolvedMetadata(val tags: List<String>, val categories: List<String>)
+
+    /**
+     * Lucide stores inheritance as `$extends:<icon>` and reusable tag sets as `$group:<name>`. Both have to be expanded
+     * before the values become Kotlin string literals.
+     */
+    private fun resolveMetadata(assetsDir: File): Map<String, ResolvedMetadata> {
+        val groups = readGroups(assetsDir.resolve("../groups"))
+        val raw = linkedMapOf<String, Pair<List<String>, List<String>>>()
+        assetsDir.walkTopDown()
+            .filter { it.isFile && it.extension == "json" }
+            .sortedBy { it.name }
+            .forEach { file ->
+                val json = JSONObject(file.readText())
+                raw[file.nameWithoutExtension] =
+                    (json.optJSONArray("tags")?.toStringList() ?: emptyList()) to
+                        (json.optJSONArray("categories")?.toStringList() ?: emptyList())
+            }
+        val resolved = linkedMapOf<String, ResolvedMetadata>()
+        val visiting = mutableSetOf<String>()
+
+        fun resolve(name: String): ResolvedMetadata {
+            resolved[name]?.let { return it }
+            check(name in raw) { "Lucide metadata references missing icon '$name'" }
+            check(visiting.add(name)) { "Lucide metadata extends itself through '$name'" }
+            val (tags, categories) = raw.getValue(name)
+            val metadata =
+                ResolvedMetadata(
+                    expand(name, tags, groups, ::resolve, includeGroups = true),
+                    expand(name, categories, groups, ::resolve, includeGroups = false),
+                )
+            visiting.remove(name)
+            resolved[name] = metadata
+            return metadata
+        }
+
+        raw.keys.forEach(::resolve)
+        return resolved
+    }
+
+    private fun expand(
+        iconName: String,
+        values: List<String>,
+        groups: Map<String, List<String>>,
+        resolve: (String) -> ResolvedMetadata,
+        includeGroups: Boolean,
+    ): List<String> {
+        val expanded = mutableListOf<String>()
+        values.forEach { value ->
+            when {
+                value.startsWith("\$extends:") -> {
+                    val parent = resolve(value.removePrefix("\$extends:"))
+                    expanded += if (includeGroups) parent.tags else parent.categories
+                }
+                value.startsWith("\$group:") -> {
+                    check(includeGroups) { "Icon '$iconName' uses a group marker outside tags" }
+                    val group = value.removePrefix("\$group:")
+                    expanded += groups[group] ?: error("Icon '$iconName' references missing group '$group'")
+                }
+                else -> expanded += value
+            }
+        }
+        return expanded.distinct()
+    }
+
+    private fun readGroups(directory: File): Map<String, List<String>> {
+        if (!directory.isDirectory) return emptyMap()
+        return directory.listFiles { file -> file.isFile && file.extension == "json" }
+            ?.associate { file ->
+                val tags = JSONObject(file.readText()).optJSONArray("tags")?.toStringList()
+                check(tags != null) { "Group '${file.nameWithoutExtension}' is missing a tags array" }
+                file.nameWithoutExtension to tags
+            }
+            .orEmpty()
+    }
 }
