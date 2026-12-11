@@ -115,7 +115,7 @@ val generateLucideMetadata = tasks.register("generateLucideMetadata") {
 
     doLast {
         generateMetadata(
-            assetsDir = assetsDir,
+            assetsDir = assetsDir.asFile,
             srcDir = valkyrieCommonMainOutput.get().asFile,
             basePackage = lucidePackage,
         )
