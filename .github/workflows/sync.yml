@@ -66,21 +66,14 @@ jobs:
         if: steps.upstream.outputs.changed == 'true'
         run: |
           release_tag="${{ steps.upstream.outputs.tag }}"
+          release_tag="${release_tag#v}"
 
-          if git show-ref --verify --quiet "refs/tags/$release_tag"; then
-            tagged_submodule_commit="$(git ls-tree "$release_tag" lucide | awk '{print $3}')"
-            if [ "$tagged_submodule_commit" != "${{ steps.upstream.outputs.commit }}" ]; then
-              echo "Tag $release_tag already exists but points to a different Lucide commit." >&2
-              exit 1
-            fi
-            echo "Tag $release_tag already exists; skipping tag creation."
-            tag_exists=true
-          else
-            git tag -a "$release_tag" -m "Update to lucide $release_tag"
-            tag_exists=false
-          fi
-
+          git tag -a "$release_tag" -m "Update to lucide $release_tag"
           git push origin Moe
-          if [ "$tag_exists" = false ]; then
-            git push origin "$release_tag"
-          fi
+          git push origin "$release_tag"
+
+          git for-each-ref --format='%(refname:strip=2)' refs/tags | while read -r tag; do
+            if [ "$tag" != "$release_tag" ]; then
+              git push origin ":refs/tags/$tag"
+            fi
+          done
